@@ -2,16 +2,7 @@ services:
   - type: web
     name: tabsync
     env: node
-    plan: starter
+    plan: free
     branch: claude/soundslice-web-app-cgg34r
     buildCommand: npm run build
     startCommand: npm start
-    envVars:
-      - key: DATA_DIR
-        value: /var/data/db
-      - key: UPLOAD_DIR
-        value: /var/data/uploads
-    disk:
-      name: tabsync-data
-      mountPath: /var/data
-      sizeGB: 1
