@@ -16,12 +16,22 @@ export function getSlice(id) {
   return fetch(`${BASE}/slices/${id}`).then(handle);
 }
 
-export function createSlice({ title, artist, audioFile, lines }) {
+export function createTabSlice({ title, artist, audioFile, lines }) {
   const form = new FormData();
+  form.append("type", "tab");
   form.append("title", title);
   form.append("artist", artist);
   form.append("audio", audioFile);
   form.append("lines", JSON.stringify(lines));
+  return fetch(`${BASE}/slices`, { method: "POST", body: form }).then(handle);
+}
+
+export function createSheetSlice({ title, artist, musicxmlFile }) {
+  const form = new FormData();
+  form.append("type", "sheet");
+  form.append("title", title);
+  form.append("artist", artist);
+  form.append("musicxml", musicxmlFile);
   return fetch(`${BASE}/slices`, { method: "POST", body: form }).then(handle);
 }
 

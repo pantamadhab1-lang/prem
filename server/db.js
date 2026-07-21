@@ -24,23 +24,28 @@ function writeDb(data) {
 }
 
 export function listSlices() {
-  return readDb().slices.map(({ id, title, artist, audioFilename, createdAt }) => ({
-    id,
-    title,
-    artist,
-    audioFilename,
-    createdAt,
-  }));
+  return readDb().slices.map(
+    ({ id, type, title, artist, audioFilename, musicxmlFilename, createdAt }) => ({
+      id,
+      type,
+      title,
+      artist,
+      audioFilename,
+      musicxmlFilename,
+      createdAt,
+    })
+  );
 }
 
 export function getSlice(id) {
   return readDb().slices.find((s) => s.id === id) || null;
 }
 
-export function createSlice({ title, artist, audioFilename, lines }) {
+export function createTabSlice({ title, artist, audioFilename, lines }) {
   const db = readDb();
   const slice = {
     id: crypto.randomUUID(),
+    type: "tab",
     title,
     artist,
     audioFilename,
@@ -51,6 +56,21 @@ export function createSlice({ title, artist, audioFilename, lines }) {
       text,
       timestamp: null,
     })),
+  };
+  db.slices.push(slice);
+  writeDb(db);
+  return slice;
+}
+
+export function createSheetSlice({ title, artist, musicxmlFilename }) {
+  const db = readDb();
+  const slice = {
+    id: crypto.randomUUID(),
+    type: "sheet",
+    title,
+    artist,
+    musicxmlFilename,
+    createdAt: new Date().toISOString(),
   };
   db.slices.push(slice);
   writeDb(db);

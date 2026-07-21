@@ -8,7 +8,8 @@ import { fileURLToPath } from "url";
 import {
   listSlices,
   getSlice,
-  createSlice,
+  createTabSlice,
+  createSheetSlice,
   updateLineTimestamps,
   deleteSlice,
 } from "./db.js";
@@ -21,12 +22,15 @@ const CLIENT_DIST = path.join(__dirname, "../client/dist");
 const CLIENT_INDEX = path.join(CLIENT_DIST, "index.html");
 
 const ALLOWED_AUDIO_EXT = new Set([".mp3", ".wav", ".ogg", ".m4a", ".flac"]);
+const ALLOWED_MUSICXML_EXT = new Set([".xml", ".musicxml", ".mxl"]);
+const ALLOWED_EXT_BY_FIELD = { audio: ALLOWED_AUDIO_EXT, musicxml: ALLOWED_MUSICXML_EXT };
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    const safeExt = ALLOWED_AUDIO_EXT.has(ext) ? ext : "";
+    const allowed = ALLOWED_EXT_BY_FIELD[file.fieldname];
+    const safeExt = allowed?.has(ext) ? ext : "";
     cb(null, `${Date.now()}-${crypto.randomUUID()}${safeExt}`);
   },
 });
@@ -36,12 +40,16 @@ const upload = multer({
   limits: { fileSize: 50 * 1024 * 1024 }, // 50MB
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    if (!ALLOWED_AUDIO_EXT.has(ext)) {
-      return cb(new Error("Unsupported audio file type"));
+    const allowed = ALLOWED_EXT_BY_FIELD[file.fieldname];
+    if (!allowed?.has(ext)) {
+      return cb(new Error(`Unsupported file type for ${file.fieldname}`));
     }
     cb(null, true);
   },
-});
+}).fields([
+  { name: "audio", maxCount: 1 },
+  { name: "musicxml", maxCount: 1 },
+]);
 
 const app = express();
 app.use(cors());
@@ -59,30 +67,57 @@ app.get("/api/slices/:id", (req, res) => {
   res.json(slice);
 });
 
-app.post("/api/slices", upload.single("audio"), (req, res) => {
-  const { title, artist } = req.body;
-  if (!req.file) return res.status(400).json({ error: "Audio file is required" });
+function cleanupUploadedFiles(files) {
+  for (const file of Object.values(files || {}).flat()) {
+    if (fs.existsSync(file.path)) fs.unlinkSync(file.path);
+  }
+}
+
+app.post("/api/slices", upload, (req, res) => {
+  const { title, artist, type } = req.body;
+  const files = req.files || {};
+
   if (!title || !title.trim()) {
-    fs.unlinkSync(req.file.path);
+    cleanupUploadedFiles(files);
     return res.status(400).json({ error: "Title is required" });
+  }
+
+  if (type === "sheet") {
+    const musicxmlFile = files.musicxml?.[0];
+    if (!musicxmlFile) {
+      cleanupUploadedFiles(files);
+      return res.status(400).json({ error: "MusicXML file is required" });
+    }
+    const slice = createSheetSlice({
+      title: title.trim(),
+      artist: (artist || "").trim(),
+      musicxmlFilename: musicxmlFile.filename,
+    });
+    return res.status(201).json(slice);
+  }
+
+  const audioFile = files.audio?.[0];
+  if (!audioFile) {
+    cleanupUploadedFiles(files);
+    return res.status(400).json({ error: "Audio file is required" });
   }
 
   let lines;
   try {
     lines = JSON.parse(req.body.lines || "[]");
   } catch {
-    fs.unlinkSync(req.file.path);
+    cleanupUploadedFiles(files);
     return res.status(400).json({ error: "Invalid lines payload" });
   }
   if (!Array.isArray(lines) || lines.length === 0) {
-    fs.unlinkSync(req.file.path);
+    cleanupUploadedFiles(files);
     return res.status(400).json({ error: "At least one tab/lyric line is required" });
   }
 
-  const slice = createSlice({
+  const slice = createTabSlice({
     title: title.trim(),
     artist: (artist || "").trim(),
-    audioFilename: req.file.filename,
+    audioFilename: audioFile.filename,
     lines,
   });
   res.status(201).json(slice);
@@ -100,8 +135,9 @@ app.patch("/api/slices/:id/lines", (req, res) => {
 
 app.delete("/api/slices/:id", (req, res) => {
   const slice = getSlice(req.params.id);
-  if (slice?.audioFilename) {
-    const filePath = path.join(UPLOAD_DIR, slice.audioFilename);
+  for (const filename of [slice?.audioFilename, slice?.musicxmlFilename]) {
+    if (!filename) continue;
+    const filePath = path.join(UPLOAD_DIR, filename);
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
   }
   const ok = deleteSlice(req.params.id);

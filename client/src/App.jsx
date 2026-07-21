@@ -17,7 +17,7 @@ export default function App() {
           + New song
         </Link>
       </header>
-      <main className="flex-1 px-6 py-8 max-w-3xl mx-auto w-full">
+      <main className="flex-1 px-6 py-8 w-full">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/new" element={<CreateSlice />} />
