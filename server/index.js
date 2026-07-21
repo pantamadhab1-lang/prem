@@ -14,8 +14,11 @@ import {
 } from "./db.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const UPLOAD_DIR = path.join(__dirname, "uploads");
+const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, "uploads");
 if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+const CLIENT_DIST = path.join(__dirname, "../client/dist");
+const CLIENT_INDEX = path.join(CLIENT_DIST, "index.html");
 
 const ALLOWED_AUDIO_EXT = new Set([".mp3", ".wav", ".ogg", ".m4a", ".flac"]);
 
@@ -44,6 +47,7 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 app.use("/uploads", express.static(UPLOAD_DIR));
+if (fs.existsSync(CLIENT_DIST)) app.use(express.static(CLIENT_DIST));
 
 app.get("/api/slices", (_req, res) => {
   res.json(listSlices());
@@ -103,6 +107,13 @@ app.delete("/api/slices/:id", (req, res) => {
   const ok = deleteSlice(req.params.id);
   if (!ok) return res.status(404).json({ error: "Not found" });
   res.status(204).end();
+});
+
+// Any non-API route falls through to the client's index.html so
+// client-side routing (e.g. /slice/:id) works on a hard refresh.
+app.get(/^(?!\/api|\/uploads).*/, (_req, res, next) => {
+  if (!fs.existsSync(CLIENT_INDEX)) return next();
+  res.sendFile(CLIENT_INDEX);
 });
 
 // eslint-disable-next-line no-unused-vars
